@@ -27,6 +27,7 @@ function startNewRound() {
     if (gameState.round >= gameState.totalRounds) {
         // Game over logic would go here
         gameState.currentArtwork = null;
+        lastRoundResult = { "GAME OVER": "The auction has concluded."};
         return;
     }
     gameState.round += 1;
@@ -40,7 +41,7 @@ function resolveRound() {
     const playerIds = Object.keys(bids);
 
     if (playerIds.length === 0) {
-        lastRoundResult = { winner: null, winning_bid: 0, all_bids: bids };
+        lastRoundResult = { winner: null, winning_bid: 0, all_bids: bids, note: "No bids were placed." };
         startNewRound();
         return;
     }
@@ -56,6 +57,54 @@ function resolveRound() {
 }
 
 // --- API Endpoints ---
+
+// The new endpoint for the human-readable status page
+app.get('/', (req, res) => {
+    const state = getPublicGameState();
+    const playersHtml = Object.entries(state.players).map(([id, data]) => `
+        <div>
+            <h3>${id}</h3>
+            <pre>${JSON.stringify(data, null, 2)}</pre>
+        </div>
+    `).join('');
+
+    const html = `
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta http-equiv="refresh" content="5">
+            <title>Art Auction Status</title>
+            <style>
+                body { font-family: sans-serif; background-color: #f4f4f4; color: #333; }
+                .container { max-width: 800px; margin: auto; padding: 20px; background-color: #fff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+                h1, h2 { color: #555; }
+                pre { background-color: #eee; padding: 10px; border-radius: 4px; }
+                .players { display: flex; justify-content: space-around; }
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <h1>Art Auction Live Status</h1>
+                <h2>Round ${state.round} of ${state.totalRounds}</h2>
+                <hr>
+                <h3>Artwork for Auction</h3>
+                <pre>${JSON.stringify(state.currentArtwork, null, 2) || '"Waiting for next round..."'}</pre>
+                
+                <h3>Last Round Results</h3>
+                <pre>${JSON.stringify(lastRoundResult, null, 2)}</pre>
+                
+                <hr>
+                <h2>Players</h2>
+                <div class="players">
+                    ${playersHtml}
+                </div>
+            </div>
+        </body>
+        </html>
+    `;
+    res.send(html);
+});
 
 app.post('/game/start', (req, res) => {
     initializeGame();
@@ -82,8 +131,7 @@ app.post('/game/bid', (req, res) => {
     gameState.bids[player_id] = bid_amount;
     console.log(`Bid received from ${player_id}: ${bid_amount}`);
     
-    // If all players have bid, resolve the round
-    if (Object.keys(gameState.bids).length === Object.keys(gameState.players).length) {
+    if (Object.keys(gameState.bids).length >= Object.keys(gameState.players).length) {
         console.log("All bids are in. Resolving round.");
         resolveRound();
     }
@@ -101,17 +149,16 @@ function getPublicGameState() {
     if (publicState.currentArtwork) {
         delete publicState.currentArtwork.true_value;
     }
-    // Don't leak other players' portfolios, just the count
-     for(const player in publicState.players){
+    for(const player in publicState.players){
         publicState.players[player].portfolio_count = publicState.players[player].portfolio.length;
         delete publicState.players[player].portfolio;
     }
-    delete publicState.artworks; // Don't leak the upcoming artworks
+    delete publicState.artworks;
     return publicState;
 }
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log(`Art Auction API server running on port ${PORT}`);
-    initializeGame(); // Start a game by default when the server boots
+    initializeGame();
 });
