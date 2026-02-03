@@ -1,0 +1,12 @@
+{
+  "name": "art-auction-api",
+  "version": "1.0.0",
+  "description": "A simple API for an agent-based art auction game.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
